@@ -97,9 +97,6 @@ open class TLPhotosPickerViewController: UIViewController {
     }()
 
     // MARK: - Configuration Accessors
-    private var usedCameraButton: Bool {
-        return state.configure.usedCameraButton
-    }
     private var previewAtForceTouch: Bool {
         return state.configure.previewAtForceTouch
     }
@@ -796,72 +793,30 @@ extension TLPhotosPickerViewController: PHPhotoLibraryChangeObserver {
     }
     
     public func photoLibraryDidChange(_ changeInstance: PHChange) {
-        var addIndex = 0
-        if getfocusedIndex() == 0 {
-            addIndex = self.usedCameraButton ? 1 : 0
-        }
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             guard let changes = self.getChanges(changeInstance) else {
                 return
             }
-            
             if changes.hasIncrementalChanges, self.configure.groupByFetch == nil {
-                var deletedSelectedAssets = false
+                // Drop selected assets that are no longer in the album and renumber the rest.
                 var order = 0
-                #if swift(>=4.1)
-                self.selectedAssets = self.selectedAssets.enumerated().compactMap({ (offset,asset) -> TLPHAsset? in
-                    var asset = asset
-                    if let phAsset = asset.phAsset, changes.fetchResultAfterChanges.contains(phAsset) {
-                        order += 1
-                        asset.selectedOrder = order
-                        return asset
+                self.selectedAssets = self.selectedAssets.compactMap({ asset -> TLPHAsset? in
+                    guard let phAsset = asset.phAsset, changes.fetchResultAfterChanges.contains(phAsset) else {
+                        return nil
                     }
-                    deletedSelectedAssets = true
-                    return nil
-                })
-                #else
-                self.selectedAssets = self.selectedAssets.enumerated().flatMap({ (offset,asset) -> TLPHAsset? in
                     var asset = asset
-                    if let phAsset = asset.phAsset, changes.fetchResultAfterChanges.contains(phAsset) {
-                        order += 1
-                        asset.selectedOrder = order
-                        return asset
-                    }
-                    deletedSelectedAssets = true
-                    return nil
+                    order += 1
+                    asset.selectedOrder = order
+                    return asset
                 })
-                #endif
-                if deletedSelectedAssets {
-                    self.focusedCollection?.fetchResult = changes.fetchResultAfterChanges
-                    self.reloadCollectionView()
-                }else {
-                    self.collectionView.performBatchUpdates({ [weak self] in
-                        guard let `self` = self else { return }
-                        self.focusedCollection?.fetchResult = changes.fetchResultAfterChanges
-                        if let removed = changes.removedIndexes, removed.count > 0 {
-                            self.collectionView.deleteItems(at: removed.map { IndexPath(item: $0+addIndex, section:0) })
-                        }
-                        if let inserted = changes.insertedIndexes, inserted.count > 0 {
-                            self.collectionView.insertItems(at: inserted.map { IndexPath(item: $0+addIndex, section:0) })
-                        }
-                        changes.enumerateMoves { fromIndex, toIndex in
-                            self.collectionView.moveItem(at: IndexPath(item: fromIndex, section: 0),
-                                                         to: IndexPath(item: toIndex, section: 0))
-                        }
-                    }, completion: { [weak self] (completed) in
-                        guard let `self` = self else { return }
-                        if completed {
-                            if let changed = changes.changedIndexes, changed.count > 0 {
-                                self.collectionView.reloadItems(at: changed.map { IndexPath(item: $0+addIndex, section:0) })
-                            }
-                        }
-                    })
-                }
-            }else {
-                self.focusedCollection?.fetchResult = changes.fetchResultAfterChanges
-                self.reloadCollectionView()
             }
+            // Reload instead of animating the change. Photos reports its indexes in a different
+            // space than UICollectionView batch updates expect (moves are relative to the result
+            // after removals and insertions, and the camera cell shifts every item), which has
+            // thrown inside performBatchUpdates.
+            self.focusedCollection?.fetchResult = changes.fetchResultAfterChanges
+            self.reloadCollectionView()
             // The focused collection can be missing from the list after a reload that found nothing.
             if let collection = self.focusedCollection,
                let index = self.collections.firstIndex(where: { $0 == collection }) {
