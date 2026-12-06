@@ -154,6 +154,10 @@ open class TLPhotosPickerViewController: UIViewController {
     var queue = DispatchQueue(label: "tilltue.photos.pikcker.queue")
     var queueForGroupedBy = DispatchQueue(label: "tilltue.photos.pikcker.queue.for.groupedBy", qos: .utility)
     var thumbnailSize = CGSize.zero
+    // Collections load on a background queue. Overlapping loads would race on the library's
+    // fetch handles and could publish an older result last, so changes wait for the running one.
+    private var isRefetchingCollections = false
+    private var needsRefetchCollections = false
     var placeholderThumbnail: UIImage? = nil
     var cameraImage: UIImage? = nil
     private var dateScrubberView: TLDateScrubberView? = nil
@@ -471,6 +475,22 @@ extension TLPhotosPickerViewController {
         }
     }
     
+    private func refetchCollections() {
+        guard !self.isRefetchingCollections else {
+            self.needsRefetchCollections = true
+            return
+        }
+        self.isRefetchingCollections = true
+        self.libraryService.fetchCollections(configure: self.configure)
+    }
+
+    private func updateEmptyState() {
+        let isEmpty = !self.collections.contains(where: { $0.assetCount > 0 || $0.useCameraButton })
+        self.subTitleStackView.isHidden = isEmpty
+        self.emptyView.isHidden = !isEmpty
+        self.emptyImageView.isHidden = self.emptyImageView.image == nil
+    }
+
     private func updateTitle() {
         guard self.focusedCollection != nil else { return }
         self.titleLabel.text = self.focusedCollection?.title
@@ -706,16 +726,18 @@ extension TLPhotosPickerViewController: TLPhotoLibraryDelegate {
     func loadCompleteAllCollection(collections: [TLAssetsCollection]) {
         self.collections = collections
         self.focusFirstCollection()
-        let isEmpty = !self.collections.contains(where: { $0.assetCount > 0 || $0.useCameraButton })
-        self.subTitleStackView.isHidden = isEmpty
-        self.emptyView.isHidden = !isEmpty
-        self.emptyImageView.isHidden = self.emptyImageView.image == nil
+        self.updateEmptyState()
         // With no collection to focus the title never updates, so the limited library button
         // would stay hidden exactly when the user has no photo to pick from.
         self.updatePresentLimitedLibraryButton()
         self.indicator.stopAnimating()
         self.reloadTableView()
         self.registerChangeObserver()
+        self.isRefetchingCollections = false
+        if self.needsRefetchCollections {
+            self.needsRefetchCollections = false
+            self.refetchCollections()
+        }
     }
 }
 
@@ -780,11 +802,16 @@ extension TLPhotosPickerViewController: PHPhotoLibraryChangeObserver {
             DispatchQueue.main.async { [weak self] in
                 guard let self = self else { return }
                 self.albumPopView.show(false, duration: self.configure.popup.duration)
-                self.libraryService.fetchCollections(configure: self.configure)
+                self.refetchCollections()
             }
             return nil
         }else {
-            guard let changeFetchResult = self.focusedCollection?.fetchResult else { return nil }
+            guard let changeFetchResult = self.focusedCollection?.fetchResult else {
+                // Nothing was loaded (empty library or no photo shared under limited access), so there
+                // is no fetch result to diff. Load again; the change may have made photos available.
+                self.refetchCollections()
+                return nil
+            }
             guard let changes = changeInstance.changeDetails(for: changeFetchResult) else { return nil }
             return changes
         }
@@ -857,10 +884,13 @@ extension TLPhotosPickerViewController: PHPhotoLibraryChangeObserver {
                 self.focusedCollection?.fetchResult = changes.fetchResultAfterChanges
                 self.reloadCollectionView()
             }
-            if let collection = self.focusedCollection {
-                self.collections[self.getfocusedIndex()] = collection
-                self.albumPopView.tableView.reloadRows(at: [IndexPath(row: self.getfocusedIndex(), section: 0)], with: .none)
+            // The focused collection can be missing from the list after a reload that found nothing.
+            if let collection = self.focusedCollection,
+               let index = self.collections.firstIndex(where: { $0 == collection }) {
+                self.collections[index] = collection
+                self.albumPopView.tableView.reloadRows(at: [IndexPath(row: index, section: 0)], with: .none)
             }
+            self.updateEmptyState()
         }
     }
 }
