@@ -471,13 +471,6 @@ extension TLPhotosPickerViewController {
         }
     }
     
-    private func updateEmptyState() {
-        let isEmpty = !self.collections.contains(where: { $0.assetCount > 0 || $0.useCameraButton })
-        self.subTitleStackView.isHidden = isEmpty
-        self.emptyView.isHidden = !isEmpty
-        self.emptyImageView.isHidden = self.emptyImageView.image == nil
-    }
-
     private func updateTitle() {
         guard self.focusedCollection != nil else { return }
         self.titleLabel.text = self.focusedCollection?.title
@@ -713,7 +706,10 @@ extension TLPhotosPickerViewController: TLPhotoLibraryDelegate {
     func loadCompleteAllCollection(collections: [TLAssetsCollection]) {
         self.collections = collections
         self.focusFirstCollection()
-        self.updateEmptyState()
+        let isEmpty = !self.collections.contains(where: { $0.assetCount > 0 || $0.useCameraButton })
+        self.subTitleStackView.isHidden = isEmpty
+        self.emptyView.isHidden = !isEmpty
+        self.emptyImageView.isHidden = self.emptyImageView.image == nil
         // With no collection to focus the title never updates, so the limited library button
         // would stay hidden exactly when the user has no photo to pick from.
         self.updatePresentLimitedLibraryButton()
@@ -870,9 +866,8 @@ extension TLPhotosPickerViewController: PHPhotoLibraryChangeObserver {
             if let collection = self.focusedCollection,
                let index = self.collections.firstIndex(where: { $0 == collection }) {
                 self.collections[index] = collection
-                self.albumPopView.tableView.reloadRows(at: [IndexPath(row: index, section: 0)], with: .none)
             }
-            self.updateEmptyState()
+            self.albumPopView.tableView.reloadData()
         }
     }
 }
