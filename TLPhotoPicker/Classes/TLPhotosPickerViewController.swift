@@ -710,6 +710,9 @@ extension TLPhotosPickerViewController: TLPhotoLibraryDelegate {
         self.subTitleStackView.isHidden = isEmpty
         self.emptyView.isHidden = !isEmpty
         self.emptyImageView.isHidden = self.emptyImageView.image == nil
+        // With no collection to focus the title never updates, so the limited library button
+        // would stay hidden exactly when the user has no photo to pick from.
+        self.updatePresentLimitedLibraryButton()
         self.indicator.stopAnimating()
         self.reloadTableView()
         self.registerChangeObserver()
