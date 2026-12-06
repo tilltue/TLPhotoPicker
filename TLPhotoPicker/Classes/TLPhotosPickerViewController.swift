@@ -784,7 +784,12 @@ extension TLPhotosPickerViewController: PHPhotoLibraryChangeObserver {
             }
             return nil
         }else {
-            guard let changeFetchResult = self.focusedCollection?.fetchResult else { return nil }
+            guard let changeFetchResult = self.focusedCollection?.fetchResult else {
+                // Nothing was loaded (empty library or no photo shared under limited access), so there
+                // is no fetch result to diff. Load again; the change may have made photos available.
+                self.libraryService.fetchCollections(configure: self.configure)
+                return nil
+            }
             guard let changes = changeInstance.changeDetails(for: changeFetchResult) else { return nil }
             return changes
         }
@@ -857,10 +862,12 @@ extension TLPhotosPickerViewController: PHPhotoLibraryChangeObserver {
                 self.focusedCollection?.fetchResult = changes.fetchResultAfterChanges
                 self.reloadCollectionView()
             }
-            if let collection = self.focusedCollection {
-                self.collections[self.getfocusedIndex()] = collection
-                self.albumPopView.tableView.reloadRows(at: [IndexPath(row: self.getfocusedIndex(), section: 0)], with: .none)
+            // The focused collection can be missing from the list after a reload that found nothing.
+            if let collection = self.focusedCollection,
+               let index = self.collections.firstIndex(where: { $0 == collection }) {
+                self.collections[index] = collection
             }
+            self.albumPopView.tableView.reloadData()
         }
     }
 }
