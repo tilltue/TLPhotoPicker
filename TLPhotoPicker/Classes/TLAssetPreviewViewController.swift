@@ -24,7 +24,10 @@ open class TLAssetPreviewViewController: UIViewController {
                 return
             }
 
-            updatePreferredContentSize(for: asset, isPortrait: UIApplication.shared.orientation?.isPortrait == true)
+            // The screen bounds follow the interface orientation. UIApplication.shared is not
+            // available to app extensions, so the orientation is read from the bounds.
+            let screenSize = UIScreen.main.bounds.size
+            updatePreferredContentSize(for: asset, isPortrait: screenSize.height >= screenSize.width)
             
             if asset.mediaType == .image {
                 previewImage(from: asset)
@@ -190,15 +193,5 @@ private extension UIView {
             view.topAnchor.constraint(equalTo: topAnchor),
             view.bottomAnchor.constraint(equalTo: bottomAnchor)
         ])
-    }
-}
-
-private extension UIApplication {
-    var orientation: UIInterfaceOrientation? {
-        if #available(iOS 13.0, *) {
-            return windows.first(where: { $0.isKeyWindow })?.windowScene?.interfaceOrientation
-        } else {
-            return statusBarOrientation
-        }
     }
 }
