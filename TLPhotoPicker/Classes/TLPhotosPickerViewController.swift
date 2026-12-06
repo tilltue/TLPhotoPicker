@@ -82,6 +82,12 @@ open class TLPhotosPickerViewController: UIViewController {
             self.delegate?.handleNoCameraPermissions(picker: self)
             self.handleNoCameraPermissions?(self)
         }
+        service.didCaptureAsset = { [weak self] asset in
+            // The library change observer may have inserted the cell before the asset was
+            // selected. Redraw it so the selection and its order show up.
+            guard let phAsset = asset.phAsset else { return }
+            self?.findIndexAndReloadCells(phAsset: phAsset)
+        }
         service.logDelegate = self.logDelegate
         return service
     }()
@@ -307,11 +313,12 @@ open class TLPhotosPickerViewController: UIViewController {
     }
     
     private func findIndexAndReloadCells(phAsset: PHAsset) {
-        if
-            self.configure.groupByFetch != nil,
-            let indexPath = self.focusedCollection?.findIndex(phAsset: phAsset)
-        {
-            self.collectionView.reloadItems(at: [indexPath])
+        if self.configure.groupByFetch != nil {
+            // Grouped sections are rebuilt in the background. An asset that is not in them yet is
+            // drawn by that pending reload; a flat fetch index does not address a grouped grid.
+            if let indexPath = self.focusedCollection?.findIndex(phAsset: phAsset) {
+                self.collectionView.reloadItems(at: [indexPath])
+            }
             return
         }
         if

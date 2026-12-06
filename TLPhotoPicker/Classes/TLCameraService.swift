@@ -146,39 +146,55 @@ class TLCameraService: NSObject {
                 placeholderAsset = newAssetRequest?.placeholderForCreatedAsset
             }
         }) { [weak self] success, error in
-            guard let self = self else { return }
-
-            // Check max selection limit one more time
-            if let maxSelectedAssets = self.configure.maxSelectedAssets,
-               self.state.selectedAssets.count >= maxSelectedAssets {
-                return
-            }
-
-            if let error = error {
-                let mediaType = image != nil ? "photo" : "video"
-                print("[TLPhotoPicker] Failed to save \(mediaType) to library: \(error.localizedDescription)")
-                return
-            }
-
-            if success, let identifier = placeholderAsset?.localIdentifier {
-                guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else {
-                    return
-                }
-
-                // Check if asset can be selected
-                guard self.selectionService.canSelectAsset(asset) else {
-                    return
-                }
-
-                var result = TLPHAsset(asset: asset)
-                result.selectedOrder = self.state.selectedAssets.count + 1
-                result.isSelectedFromCamera = true
-                self.state.selectedAssets.append(result)
-
-                self.logDelegate?.selectedPhoto(picker: self.presentingViewController as! TLPhotosPickerViewController, at: 1)
-                self.didCaptureAsset?(result)
+            // Photos calls this on a background queue. Selection state is owned by the main
+            // thread, and the library change observer rebuilds it there.
+            DispatchQueue.main.async {
+                self?.didSaveCapturedAsset(success: success,
+                                           error: error,
+                                           isPhoto: image != nil,
+                                           localIdentifier: placeholderAsset?.localIdentifier)
             }
         }
+    }
+
+    private func didSaveCapturedAsset(success: Bool, error: Error?, isPhoto: Bool, localIdentifier: String?) {
+        // Check max selection limit one more time
+        if let maxSelectedAssets = configure.maxSelectedAssets,
+           state.selectedAssets.count >= maxSelectedAssets {
+            return
+        }
+
+        if let error = error {
+            let mediaType = isPhoto ? "photo" : "video"
+            print("[TLPhotoPicker] Failed to save \(mediaType) to library: \(error.localizedDescription)")
+            return
+        }
+
+        guard success, let identifier = localIdentifier,
+              let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else {
+            return
+        }
+
+        // Check if asset can be selected
+        guard selectionService.canSelectAsset(asset) else {
+            return
+        }
+
+        // The change observer can show the new photo before this runs, and the user may have
+        // tapped it already. Selecting it again would leave a duplicate entry.
+        guard !state.isAssetSelected(TLPHAsset(asset: asset)) else {
+            return
+        }
+
+        var result = TLPHAsset(asset: asset)
+        result.selectedOrder = state.selectedAssets.count + 1
+        result.isSelectedFromCamera = true
+        state.selectedAssets.append(result)
+
+        if let picker = presentingViewController as? TLPhotosPickerViewController {
+            logDelegate?.selectedPhoto(picker: picker, at: 1)
+        }
+        didCaptureAsset?(result)
     }
 }
 
