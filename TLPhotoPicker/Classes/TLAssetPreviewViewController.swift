@@ -92,8 +92,12 @@ private extension TLAssetPreviewViewController {
         let assetWidth = CGFloat(asset.pixelWidth)
         let assetHeight = CGFloat(asset.pixelHeight)
         let assetRatio = assetHeight / assetWidth
-        let screenWidth = isPortrait ? UIScreen.main.bounds.width : UIScreen.main.bounds.height
-        let screenHeight = isPortrait ? UIScreen.main.bounds.height : UIScreen.main.bounds.width
+        // The screen bounds may or may not have rotated yet, so pick the sides by length.
+        let screenSize = UIScreen.main.bounds.size
+        let shortSide = min(screenSize.width, screenSize.height)
+        let longSide = max(screenSize.width, screenSize.height)
+        let screenWidth = isPortrait ? shortSide : longSide
+        let screenHeight = isPortrait ? longSide : shortSide
         let screenRatio = screenHeight / screenWidth
         
         if assetRatio > screenRatio {
