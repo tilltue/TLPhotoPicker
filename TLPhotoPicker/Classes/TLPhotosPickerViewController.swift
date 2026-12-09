@@ -532,11 +532,16 @@ extension TLPhotosPickerViewController {
         }
         resetRequest()
         self.collections[getfocusedIndex()].recentPosition = self.collectionView.contentOffset
-        var reloadIndexPaths = [IndexPath(row: getfocusedIndex(), section: 0)]
         self.focusedCollection = collection
         self.focusedCollection?.fetchResult = self.photoLibrary.fetchResult(collection: collection, configure: self.configure)
-        reloadIndexPaths.append(IndexPath(row: getfocusedIndex(), section: 0))
-        self.albumPopView.tableView.reloadRows(at: reloadIndexPaths, with: .none)
+        // Only the checkmark moves. Reloading the rows would dequeue other cells for them and
+        // show a blank or another album's thumbnail until the image request returns.
+        let focusedIndex = getfocusedIndex()
+        let tableView: UITableView = self.albumPopView.tableView
+        for cell in tableView.visibleCells {
+            guard let row = tableView.indexPath(for: cell)?.row else { continue }
+            cell.accessoryType = row == focusedIndex ? .checkmark : .none
+        }
         self.albumPopView.show(false, duration: self.configure.popup.duration)
         self.updateTitle()
         self.reloadCollectionView()
@@ -856,6 +861,8 @@ extension TLPhotosPickerViewController: UITableViewDelegate, UITableViewDataSour
         let collection = self.collections[indexPath.row]
         cell.titleLabel.text = collection.title
         cell.subTitleLabel.text = "\(collection.fetchResult?.count ?? 0)"
+        // A reused cell still holds the thumbnail of the album it showed before.
+        cell.thumbImageView.image = nil
         if let phAsset = collection.getAsset(at: collection.useCameraButton ? 1 : 0) {
             let scale = UIScreen.main.scale
             let size = CGSize(width: 80*scale, height: 80*scale)
