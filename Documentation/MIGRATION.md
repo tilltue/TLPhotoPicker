@@ -25,6 +25,7 @@ No source changes are required.
 
 - ✅ **Date Navigation** - `initialScrollDate`, `dateScrubber` and `scrollTo(date:animated:)`. See [Date Navigation](CONFIGURATION.md#date-navigation)
 - ✅ **2.2.1** - `TLPhotosPickerLogDelegate.usedDateScrubber(picker:)` tells you when the user scrubs by date (optional, default empty). `selectedAlbum(picker:title:at:)` now has a default too, so every `TLPhotosPickerLogDelegate` method is optional as documented.
+- ✅ **2.2.3** - Bug fixes: the library builds for app extensions (#340); the long-press preview is sized correctly in landscape; album thumbnails no longer flicker when switching albums (#240).
 - ✅ **2.2.2** - Bug fixes: the limited library button shows when no photo is shared and the camera button is off (#345); photos added while the empty view is showing now load (#366, #308); a library change no longer displaces the camera cell or crashes in `photoLibraryDidChange` (#349); a photo captured from the camera shows as selected (#359).
 - ✅ **SwiftUI embedding** - The picker can be wrapped in `UIViewControllerRepresentable` and shown with `fullScreenCover` or `sheet`
 
